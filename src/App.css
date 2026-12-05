@@ -98,7 +98,7 @@ select {
 /* ---------- Header ---------- */
 
 .header {
-  position: absolute;
+  position: fixed;
   top: 0;
   left: 0;
   z-index: 10;
@@ -118,7 +118,30 @@ select {
 .header-nav {
   display: flex;
   align-items: center;
-  gap: clamp(1rem, 4.5vw, 4.5rem);
+  gap: clamp(1.25rem, 2vw, 2rem);
+}
+
+.header-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+  color: white;
+  opacity: 0.7;
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+
+.header-nav a:hover {
+  opacity: 1;
+  transform: translateY(-2px);
+}
+
+.header-nav svg {
+  display: block;
+  width: 25px;
+  height: 25px;
 }
 
 .header a {
@@ -127,17 +150,6 @@ select {
   color: white;
   text-decoration: none;
   white-space: nowrap;
-}
-
-.header a:hover {
-  text-decoration: underline;
-  text-underline-offset: 6px;
-}
-
-.header a:focus-visible {
-  outline: 2px solid rgb(240, 166, 58);
-  outline-offset: 4px;
-  border-radius: 2px;
 }
 
 /* ---------- Hero ---------- */
@@ -595,6 +607,7 @@ select {
   font-family: "Noto Sans JP", sans-serif;
   font-size: clamp(0.9375rem, 1vw, 1.125rem);
   font-weight: 500;
+
   line-height: 1.9;
   letter-spacing: 0.02em;
   color: rgba(255, 255, 255, 0.72);
@@ -674,6 +687,32 @@ select {
   color: rgba(255, 255, 255, 0.65);
 }
 
+/* ---------- Thanks ---------- */
+
+.thanks-inner {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 var(--edge) clamp(2rem, 6vh, 5rem);
+
+  background-color: var(--bg);
+}
+
+.thanks {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+
+  width: 100%;
+
+  font-family: "Noto Serif JP", serif;
+  font-size: clamp(1.75rem, 3vw, 3rem);
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: center;
+  color: white;
+}
+
 /* ---------- Footer ---------- */
 
 .footer {
@@ -688,7 +727,7 @@ select {
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 
   color: rgba(255, 255, 255, 0.45);
-  font-family: "Noto Sans JP", sans-serif;
+  font-family: "Noto Serif JP", sans-serif;
   font-weight: 500;
   font-size: 0.9rem;
   letter-spacing: 0.04em;
@@ -993,6 +1032,11 @@ select {
 
   .skill:hover {
     transform: none;
+  }
+
+  .header a:hover {
+    transform: none;
+    opacity: 0.7;
   }
 }
 
