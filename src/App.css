@@ -693,7 +693,7 @@ select {
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 0 var(--edge) clamp(2rem, 6vh, 5rem);
+  padding: clamp(3.5rem, 8vh, 6.5rem) var(--edge) clamp(6rem, 13vh, 9rem);
 
   background-color: var(--bg);
 }
@@ -727,7 +727,7 @@ select {
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 
   color: rgba(255, 255, 255, 0.45);
-  font-family: "Noto Serif JP", sans-serif;
+  font-family: "Noto Sans JP", sans-serif;
   font-weight: 500;
   font-size: 0.9rem;
   letter-spacing: 0.04em;
