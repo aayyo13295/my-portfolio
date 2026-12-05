@@ -8,9 +8,22 @@ const LEVEL_MIN = 0.1;
 const LEVEL_MAX = 1.02;
 const MAJOR_EVERY = 4;
 const LINE_RGB = '232, 232, 226';
+const FRAME_MS = 1000 / 45;
+const LEVEL_STEP = (LEVEL_MAX - LEVEL_MIN) / (LEVELS - 1);
 
-// 辺のペアを [開始, 終了, 開始, 終了] の平坦な配列で持つ(ホットループで配列を作らない)
-const SEG_TABLE: number[][] = [
+const LEVEL_STYLES = Array.from({ length: LEVELS }, (_, k) => {
+  const norm = k / (LEVELS - 1);
+  const major = k % MAJOR_EVERY === 0;
+  const alpha = 0.1 + 0.3 * norm + (major ? 0.1 : 0);
+
+  return {
+    strokeStyle: `rgba(${LINE_RGB}, ${alpha})`,
+    lineWidth: major ? 1.3 : 0.8,
+  };
+});
+
+// 辺のペアを [開始, 終了, 開始, 終了] の形式で保持
+const SEG_TABLE: readonly (readonly number[])[] = [
   [],
   [3, 2],
   [2, 1],
@@ -28,9 +41,6 @@ const SEG_TABLE: number[][] = [
   [3, 2],
   [],
 ];
-
-// 描画は30fpsで十分(動きが非常にゆっくりなため)
-const FRAME_MS = 1000 / 30;
 
 export default function HeroCanvas() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -51,21 +61,31 @@ export default function HeroCanvas() {
     let cx = 0;
     let cy = 0;
     let radius = 0;
+
     let raf = 0;
     let last = 0;
     let time = 40;
-    let visible = true;
+    let visible = false;
+    let disposed = false;
 
     let step = 12;
     let ui = 1;
     let nx = 0;
     let ny = 0;
-    let field = new Float32Array(0);
-    let geoR = new Float32Array(0); // 山頂からの正規化距離(リサイズ時のみ計算)
-    let geoA = new Float32Array(0); // 山頂からの角度(リサイズ時のみ計算)
-    let colTerm = new Float32Array(0); // 列ごとの項(毎フレーム)
 
-    // 等高線の補間で使う作業用の変数(オブジェクトを作らないため外に置く)
+    let field = new Float32Array(0);
+    let geoR = new Float32Array(0);
+    let geoA = new Float32Array(0);
+    let colTerm = new Float32Array(0);
+
+    let rectLeft = 0;
+    let rectTop = 0;
+    let rectRight = 0;
+    let rectBottom = 0;
+
+    let lastClientX = 0;
+    let lastClientY = 0;
+
     let ex = 0;
     let ey = 0;
     let qx0 = 0;
@@ -81,12 +101,30 @@ export default function HeroCanvas() {
     const pointer = { x: 0, y: 0, active: false };
     const smooth = { x: 0, y: 0, w: 0 };
 
+    const updateCanvasRect = () => {
+      const rect = canvas.getBoundingClientRect();
+
+      rectLeft = rect.left;
+      rectTop = rect.top;
+      rectRight = rect.right;
+      rectBottom = rect.bottom;
+
+      pointer.x = clamp(lastClientX - rectLeft, 0, width);
+      pointer.y = clamp(lastClientY - rectTop, 0, height);
+
+      pointer.active =
+        lastClientX >= rectLeft &&
+        lastClientX <= rectRight &&
+        lastClientY >= rectTop &&
+        lastClientY <= rectBottom;
+    };
+
     const place = () => {
-      // CSS側の並び方(横並び/縦積み)をそのまま読み取る
       const bottomEl = document.querySelector('.hero-bottom');
       const stacked = bottomEl
         ? getComputedStyle(bottomEl).flexDirection === 'column'
         : width <= 768;
+
       const desktop = !stacked;
       const rect = canvas.getBoundingClientRect();
       const margin = Math.max(10, height * 0.022);
@@ -111,6 +149,7 @@ export default function HeroCanvas() {
       const text = document.querySelector('.hero-text');
       if (text) {
         const r = text.getBoundingClientRect();
+
         if (r.height > 0) {
           if (desktop) {
             left = Math.max(left, r.right - rect.left + margin);
@@ -135,23 +174,27 @@ export default function HeroCanvas() {
       cy = (top + bottom) / 2;
     };
 
-    // 毎フレーム変わらない値(距離と角度)を先に計算しておく
     const buildGeometry = () => {
       geoR = new Float32Array(nx * ny);
       geoA = new Float32Array(nx * ny);
       colTerm = new Float32Array(nx);
 
       for (let j = 0; j < ny; j++) {
+        const y = (j * step - cy) / 0.92;
+        const row = j * nx;
+
         for (let i = 0; i < nx; i++) {
           const dx = i * step - cx;
-          const dy = (j * step - cy) / 0.92;
-          geoR[j * nx + i] = Math.sqrt(dx * dx + dy * dy) / (radius * 1.25);
-          geoA[j * nx + i] = Math.atan2(dy, dx);
+          const index = row + i;
+
+          geoR[index] =
+            Math.sqrt(dx * dx + y * y) / (radius * 1.25);
+
+          geoA[index] = Math.atan2(y, dx);
         }
       }
     };
 
-    // 地形の高さを全格子点について計算する
     const computeField = (t: number, scale: number) => {
       const inv = step / scale;
       const pw = smooth.w;
@@ -171,59 +214,87 @@ export default function HeroCanvas() {
 
         for (let i = 0; i < nx; i++) {
           const u = i * inv;
+
           const n =
             Math.sin(u * 3.1 + rowTerm + t * 0.07) * 0.5 +
             Math.sin(v * 4.3 - u * 1.7 + t * 0.09 + 1.3) * 0.3 +
             Math.sin((u + v) * 6.1 + colTerm[i]) * 0.2;
+
           let h = (0.5 + 0.5 * n) * 0.42;
 
-          const a = geoA[row + i];
+          const index = row + i;
+          const a = geoA[index];
+
           const wobble =
             1 +
             0.14 * Math.sin(a * 3 + 0.6 + t * 0.2) +
             0.08 * Math.sin(a * 5 - 1.0 - t * 0.15);
-          const d = geoR[row + i] / wobble;
-          if (d < 3.2) h += 0.8 * Math.exp(-d * d * 1.6);
+
+          const d = geoR[index] / wobble;
+
+          if (d < 3.2) {
+            h += 0.8 * Math.exp(-d * d * 1.6);
+          }
 
           if (pw > 0.001) {
             const px = i * step - smooth.x;
             const py = y - smooth.y;
             const q = px * px + py * py;
-            if (q < pcut) h += 0.22 * pw * Math.exp(-q / psq);
+
+            if (q < pcut) {
+              h += 0.22 * pw * Math.exp(-q / psq);
+            }
           }
 
-          field[row + i] = h;
+          field[index] = h;
         }
       }
     };
 
-    const lerpT = (l: number, a: number, b: number) =>
-      b === a ? 0.5 : (l - a) / (b - a);
-
     const edge = (e: number) => {
       switch (e) {
-        case 0:
-          ex = qx0 + step * lerpT(lvl, vTL, vTR);
+        case 0: {
+          const t =
+            vTR === vTL ? 0.5 : (lvl - vTL) / (vTR - vTL);
+          ex = qx0 + step * t;
           ey = qy0;
           break;
-        case 1:
+        }
+
+        case 1: {
+          const t =
+            vBR === vTR ? 0.5 : (lvl - vTR) / (vBR - vTR);
           ex = qx1;
-          ey = qy0 + step * lerpT(lvl, vTR, vBR);
+          ey = qy0 + step * t;
           break;
-        case 2:
-          ex = qx0 + step * lerpT(lvl, vBL, vBR);
+        }
+
+        case 2: {
+          const t =
+            vBR === vBL ? 0.5 : (lvl - vBL) / (vBR - vBL);
+          ex = qx0 + step * t;
           ey = qy1;
           break;
-        default:
+        }
+
+        default: {
+          const t =
+            vBL === vTL ? 0.5 : (lvl - vTL) / (vBL - vTL);
           ex = qx0;
-          ey = qy0 + step * lerpT(lvl, vTL, vBL);
+          ey = qy0 + step * t;
+          break;
+        }
       }
     };
+
+    const paths = new Array<Path2D>(LEVELS);
 
     const draw = (dt: number) => {
       if (!reducedMotion) {
         time += dt;
+
         const k = 1 - Math.exp(-dt * 5);
+
         smooth.x += (pointer.x - smooth.x) * k;
         smooth.y += (pointer.y - smooth.y) * k;
         smooth.w += ((pointer.active ? 1 : 0) - smooth.w) * k;
@@ -233,23 +304,32 @@ export default function HeroCanvas() {
 
       computeField(time, Math.min(width, height) * 1.1);
 
-      const dl = (LEVEL_MAX - LEVEL_MIN) / (LEVELS - 1);
-      const paths: Path2D[] = [];
       for (let k = 0; k < LEVELS; k++) {
-        paths.push(new Path2D());
+        paths[k] = new Path2D();
       }
 
       for (let j = 0; j < ny - 1; j++) {
         for (let i = 0; i < nx - 1; i++) {
-          vTL = field[j * nx + i];
-          vTR = field[j * nx + i + 1];
-          vBR = field[(j + 1) * nx + i + 1];
-          vBL = field[(j + 1) * nx + i];
+          const index = j * nx + i;
+
+          vTL = field[index];
+          vTR = field[index + 1];
+          vBR = field[index + nx + 1];
+          vBL = field[index + nx];
 
           const lo = Math.min(vTL, vTR, vBR, vBL);
           const hi = Math.max(vTL, vTR, vBR, vBL);
-          const kMin = Math.max(0, Math.ceil((lo - LEVEL_MIN) / dl));
-          const kMax = Math.min(LEVELS - 1, Math.floor((hi - LEVEL_MIN) / dl));
+
+          const kMin = Math.max(
+            0,
+            Math.ceil((lo - LEVEL_MIN) / LEVEL_STEP)
+          );
+
+          const kMax = Math.min(
+            LEVELS - 1,
+            Math.floor((hi - LEVEL_MIN) / LEVEL_STEP)
+          );
+
           if (kMin > kMax) continue;
 
           qx0 = i * step;
@@ -258,19 +338,24 @@ export default function HeroCanvas() {
           qy1 = qy0 + step;
 
           for (let k = kMin; k <= kMax; k++) {
-            lvl = LEVEL_MIN + k * dl;
+            lvl = LEVEL_MIN + k * LEVEL_STEP;
+
             const idx =
               (vTL >= lvl ? 8 : 0) |
               (vTR >= lvl ? 4 : 0) |
               (vBR >= lvl ? 2 : 0) |
               (vBL >= lvl ? 1 : 0);
+
             const segs = SEG_TABLE[idx];
 
             for (let s = 0; s < segs.length; s += 2) {
               edge(segs[s]);
+
               const ax = ex;
               const ay = ey;
+
               edge(segs[s + 1]);
+
               paths[k].moveTo(ax, ay);
               paths[k].lineTo(ex, ey);
             }
@@ -281,69 +366,129 @@ export default function HeroCanvas() {
       ctx.lineCap = 'butt';
 
       for (let k = 0; k < LEVELS; k++) {
-        const norm = k / (LEVELS - 1);
-        const major = k % MAJOR_EVERY === 0;
-        const alpha = 0.1 + 0.3 * norm + (major ? 0.1 : 0);
+        const style = LEVEL_STYLES[k];
 
-        ctx.lineWidth = (major ? 1.3 : 0.8) * ui;
-
-        ctx.strokeStyle = `rgba(${LINE_RGB}, ${alpha})`;
+        ctx.lineWidth = style.lineWidth * ui;
+        ctx.strokeStyle = style.strokeStyle;
         ctx.stroke(paths[k]);
       }
     };
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      width = Math.max(1, rect.width);
-      height = Math.max(1, rect.height);
+
+      const nextWidth = Math.max(1, rect.width);
+      const nextHeight = Math.max(1, rect.height);
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
+      const nextStep = clamp(
+        Math.round(Math.max(nextWidth, nextHeight) / 120),
+        10,
+        22
+      );
+
+      const previousNx = nx;
+      const previousNy = ny;
+      const previousStep = step;
+      const previousCx = cx;
+      const previousCy = cy;
+      const previousRadius = radius;
+
+      width = nextWidth;
+      height = nextHeight;
+
       ui = clamp(width / 1440, 0.8, 2);
-      step = clamp(Math.round(Math.max(width, height) / 120), 10, 22);
+      step = nextStep;
+
       nx = Math.ceil(width / step) + 1;
       ny = Math.ceil(height / step) + 1;
-      field = new Float32Array(nx * ny);
+
+      if (field.length !== nx * ny) {
+        field = new Float32Array(nx * ny);
+      }
 
       place();
-      buildGeometry();
+      updateCanvasRect();
 
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+      const geometryChanged =
+        nx !== previousNx ||
+        ny !== previousNy ||
+        step !== previousStep ||
+        cx !== previousCx ||
+        cy !== previousCy ||
+        radius !== previousRadius;
+
+      if (geometryChanged) {
+        buildGeometry();
+      }
+
+      const pixelWidth = Math.round(width * dpr);
+      const pixelHeight = Math.round(height * dpr);
+
+      if (
+        canvas.width !== pixelWidth ||
+        canvas.height !== pixelHeight
+      ) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
+
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      last = 0;
       draw(0);
     };
 
-    const render = (now: number) => {
-      raf = requestAnimationFrame(render);
-      if (last && now - last < FRAME_MS - 1) return;
-
-      const dt = last ? Math.min(now - last, 100) / 1000 : 1 / 30;
-      last = now;
-      draw(dt);
-    };
-
     const start = () => {
-      if (raf || !visible || reducedMotion) return;
+      if (
+        raf ||
+        !visible ||
+        reducedMotion ||
+        document.hidden ||
+        disposed
+      ) {
+        return;
+      }
+
       last = 0;
       raf = requestAnimationFrame(render);
     };
 
     const stop = () => {
       if (!raf) return;
+
       cancelAnimationFrame(raf);
       raf = 0;
     };
 
+    const render = (now: number) => {
+      raf = requestAnimationFrame(render);
+
+      if (last && now - last < FRAME_MS - 1) {
+        return;
+      }
+
+      const dt = last
+        ? Math.min(now - last, 100) / 1000
+        : 1 / 30;
+
+      last = now;
+      draw(dt);
+    };
+
     const onPointer = (event: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      pointer.x = clamp(event.clientX - rect.left, 0, rect.width);
-      pointer.y = clamp(event.clientY - rect.top, 0, rect.height);
+      lastClientX = event.clientX;
+      lastClientY = event.clientY;
+
+      pointer.x = clamp(lastClientX - rectLeft, 0, width);
+      pointer.y = clamp(lastClientY - rectTop, 0, height);
+
       pointer.active =
-        event.clientX >= rect.left &&
-        event.clientX <= rect.right &&
-        event.clientY >= rect.top &&
-        event.clientY <= rect.bottom;
+        lastClientX >= rectLeft &&
+        lastClientX <= rectRight &&
+        lastClientY >= rectTop &&
+        lastClientY <= rectBottom;
+
       if (smooth.w < 0.001) {
         smooth.x = pointer.x;
         smooth.y = pointer.y;
@@ -354,10 +499,28 @@ export default function HeroCanvas() {
       pointer.active = false;
     };
 
+    const onScroll = () => {
+      updateCanvasRect();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stop();
+      } else if (visible) {
+        start();
+      }
+    };
+
     const io = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      if (visible) start();
-      else stop();
+      if (!entry) return;
+
+      visible = entry.isIntersecting && !document.hidden;
+
+      if (visible) {
+        start();
+      } else {
+        stop();
+      }
     });
 
     const observer = new ResizeObserver(resize);
@@ -367,19 +530,37 @@ export default function HeroCanvas() {
     io.observe(canvas);
     observer.observe(canvas);
 
-    document.fonts?.ready.then(resize);
+    document.fonts?.ready.then(() => {
+      if (!disposed) resize();
+    });
 
-    window.addEventListener('pointermove', onPointer, { passive: true });
+    window.addEventListener('pointermove', onPointer, {
+      passive: true,
+    });
+    window.addEventListener('scroll', onScroll, {
+      passive: true,
+    });
     window.addEventListener('blur', clearPointer);
-
-    start();
+    document.addEventListener(
+      'visibilitychange',
+      onVisibilityChange
+    );
 
     return () => {
+      disposed = true;
+
       stop();
       io.disconnect();
       observer.disconnect();
+
       window.removeEventListener('pointermove', onPointer);
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('blur', clearPointer);
+
+      document.removeEventListener(
+        'visibilitychange',
+        onVisibilityChange
+      );
     };
   }, []);
 
