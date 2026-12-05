@@ -86,8 +86,8 @@ function App() {
       <header className="header">
         <nav className="header-nav">
           <a href="#about">About</a>
+          <a href="#skills">Skills</a>
           <a href="#projects">Projects</a>
-          <a href="#contact">Contact</a>
         </nav>
       </header>
 
@@ -165,53 +165,55 @@ function App() {
                 </p>
               </div>
             </div>
+          </div>
+        </section>
 
-            <div className="about-skills fade-in">
-              <h2>Skills</h2>
-              <p className="skill-note">
-                Pythonはプログラミングを始めた頃から使っており、小さなツールの開発などに取り組んできました。最近はTypeScriptの学習も始め、Web開発への理解を深めています。また、Rustを使ったデスクトップアプリの開発にも取り組んでいます。              </p>
-              <ul className="skill-grid">
-                {skills.map((skill, i) => (
-                  <li
-                    key={skill.name}
-                    className="skill"
-                    style={
-                      {
-                        '--brand': skill.color,
-                        '--level': skill.level,
-                        '--i': i,
-                      } as CSSProperties
-                    }
+        <section className="skills">
+          <div className="skills-inner">
+            <h1 className="fade-in">Skills</h1>
+            <p className="skill-note fade-in">
+              Pythonはプログラミングを始めた頃から使っており、小さなツールの開発などに取り組んできました。最近はTypeScriptの学習も始め、Web開発への理解を深めています。また、Rustを使ったデスクトップアプリの開発にも取り組んでいます。              </p>
+            <ul className="skill-grid fade-in">
+              {skills.map((skill, i) => (
+                <li
+                  key={skill.name}
+                  className="skill"
+                  style={
+                    {
+                      '--brand': skill.color,
+                      '--level': skill.level,
+                      '--i': i,
+                    } as CSSProperties
+                  }
+                >
+                  <svg
+                    className="skill-ring"
+                    viewBox="0 0 100 100"
+                    aria-hidden="true"
                   >
-                    <svg
-                      className="skill-ring"
-                      viewBox="0 0 100 100"
-                      aria-hidden="true"
-                    >
-                      <circle className="skill-ring-track" cx="50" cy="50" r="46" />
-                      <circle
-                        className="skill-ring-fill"
-                        cx="50"
-                        cy="50"
-                        r="46"
-                        pathLength={100}
-                      />
-                    </svg>
-                    <svg
-                      className="skill-icon"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                    >
-                      <path d={skill.path} />
-                    </svg>
-                    <span className="skill-name">{skill.name}</span>
-                    <span className="skill-level">
-                      {skill.level}%
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+                    <circle className="skill-ring-track" cx="50" cy="50" r="46" />
+                    <circle
+                      className="skill-ring-fill"
+                      cx="50"
+                      cy="50"
+                      r="46"
+                      pathLength={100}
+                    />
+                  </svg>
+                  <svg
+                    className="skill-icon"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path d={skill.path} />
+                  </svg>
+                  <span className="skill-name">{skill.name}</span>
+                  <span className="skill-level">
+                    {skill.level}%
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
@@ -240,7 +242,7 @@ function App() {
             </ul>
           </div>
         </section>
-      </main>
+      </main >
       <footer className="footer">
         <p className="copyright">© 2026 K1nak0. All Rights Reserved.</p>
       </footer>

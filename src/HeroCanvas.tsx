@@ -22,7 +22,6 @@ const LEVEL_STYLES = Array.from({ length: LEVELS }, (_, k) => {
   };
 });
 
-// 辺のペアを [開始, 終了, 開始, 終了] の形式で保持
 const SEG_TABLE: readonly (readonly number[])[] = [
   [],
   [3, 2],
